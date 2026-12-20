@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; connect-src https://cdn.jsdelivr.net https://storage.googleapis.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; media-src blob: mediastream:; worker-src blob:; form-action 'none'; base-uri 'none'">
+<title>Unia Caméra</title>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#121212;--soft:#1c1c1c;--line:#2e2e2e;--ink:#f2f2f2;--mut:#a8a8a8;--acc:#ff4d1f;--ok:#22c55e;--grad:linear-gradient(135deg,#d9531a 0%,#c93510 50%,#c8184f 100%)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh}
+h1,h2,b.big{font-family:"League Spartan",Inter,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+header .logo{font:800 24px "League Spartan",sans-serif;color:var(--acc)}
+header span{color:var(--mut);font-size:14px}
+.wrap{max-width:1200px;margin:auto;padding:18px 20px 30px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1fr) 320px}}
+.stage{position:relative;background:#000;border-radius:18px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.start{position:relative;z-index:2;display:grid;gap:14px;justify-items:center;text-align:center;padding:20px;max-width:440px}
+.start h1{margin:0;font-size:clamp(26px,4vw,36px)}
+.start p{margin:0;color:var(--mut)}
+button{font:inherit;cursor:pointer}
+.go{min-height:56px;padding:0 28px;border:0;border-radius:14px;background:var(--grad);color:#fff;font:800 19px "League Spartan",sans-serif}
+.go:disabled{opacity:.6;cursor:wait}
+.msg{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;max-width:90%;padding:10px 18px;border-radius:99px;background:rgba(0,0,0,.75);font:700 20px Inter,sans-serif;text-align:center;transition:background .2s}
+.msg.bad{background:rgba(200,30,40,.88)}.msg.good{background:rgba(25,140,70,.88)}
+.msg:empty{display:none}
+.count{position:absolute;top:14px;left:16px;z-index:3;background:rgba(0,0,0,.7);border-radius:16px;padding:6px 16px;text-align:center}
+.count b{display:block;font:800 64px/1 "League Spartan",sans-serif;color:#fff}
+.count small{color:#ddd;font-weight:600}
+.side{display:grid;gap:14px;align-content:start}
+.box{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.box h2{margin:0;font-size:20px}
+.exs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.exs button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:700}
+.exs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+label.sw{display:flex;align-items:center;gap:10px;font-weight:600;min-height:40px}
+label.sw input{width:22px;height:22px;accent-color:var(--acc)}
+.tips{margin:0;padding-left:20px;color:var(--mut);font-size:14.5px;display:grid;gap:4px}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14.5px;max-height:220px;overflow:auto}
+.log li{padding:6px 10px;border-radius:10px;background:var(--bg)}
+.log li.bad{border-left:3px solid #ef4444}.log li.good{border-left:3px solid var(--ok)}
+.reset{min-height:44px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink);font-weight:700}
+.note{font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header><span class="logo">Unia</span><b class="big" style="font-size:20px">Caméra</b><span>Le coach te regarde en direct et te corrige</span></header>
+<div class="wrap">
+  <div class="stage" id="stage">
+    <video id="v" playsinline muted></video>
+    <canvas id="c"></canvas>
+    <div class="count" id="count" hidden><b id="reps">0</b><small id="repsL">répétitions</small></div>
+    <p class="msg" id="msg"></p>
+    <div class="start" id="start">
+      <h1>Allume la caméra, je te corrige</h1>
+      <p>Mets ton ordinateur par terre ou sur une chaise, à 2 ou 3 mètres. Place-toi de profil, avec tout ton corps dans l'image.</p>
+      <button class="go" id="go">Allumer la caméra</button>
+      <p class="note" id="startNote">Chrome va te demander l'autorisation : clique sur « Autoriser ».</p>
+    </div>
+  </div>
+  <div class="side">
+    <div class="box">
+      <h2>Ton exercice</h2>
+      <div class="exs" id="exs">
+        <button type="button" data-ex="squat" aria-pressed="true">Squats</button>
+        <button type="button" data-ex="pompe">Pompes</button>
+        <button type="button" data-ex="fente">Fentes</button>
+        <button type="button" data-ex="planche">Gainage</button>
+      </div>
+      <label class="sw"><input type="checkbox" id="voice" checked> Le coach parle</label>
+      <button type="button" class="reset" id="reset">Remettre à zéro</button>
+    </div>
+    <div class="box">
+      <h2>Ce que le coach a vu</h2>
+      <ul class="log" id="log"><li>Rien pour l'instant.</li></ul>
+    </div>
+    <div class="box">
+      <h2>Pour que ça marche bien</h2>
+      <ul class="tips">
+        <li>De profil, tout le corps visible, de la tête aux pieds.</li>
+        <li>Une pièce bien éclairée, pas de lumière forte derrière toi.</li>
+        <li>Une seule personne dans l'image.</li>
+      </ul>
+      <p class="note">Tout se passe sur ton ordinateur : la vidéo n'est envoyée nulle part ni enregistrée. Unia n'est pas un médecin : si ça fait mal, arrête.</p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+const $=id=>document.getElementById(id);
+const V=$('v'),C=$('c'),X=C.getContext('2d');
+let ex='squat',reps=0,phase='up',landmarker=null,running=false,lastSay=0,lastMsg='',worst=null,bottom=null,holdStart=0,holdBest=0,lastFault=0;
+const NAMES={squat:'squats',pompe:'pompes',fente:'fentes',planche:'gainage'};
+
+function say(t,force){
+  const now=performance.now();
+  if(!force&&(t===lastMsg&&now-lastSay<6000||now-lastSay<2500))return;
+  lastSay=now;lastMsg=t;
+  if(!$('voice').checked||!('speechSynthesis' in window))return;
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.05;
+  const fr=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('fr'));if(fr)u.voice=fr;
+  speechSynthesis.speak(u);
+}
+function show(t,kind){const m=$('msg');m.textContent=t;m.className='msg'+(kind?' '+kind:'')}
+function log(t,kind){const L=$('log');if(L.firstChild&&!L.firstChild.className)L.textContent='';const li=document.createElement('li');li.textContent=t;if(kind)li.className=kind;L.prepend(li);while(L.children.length>12)L.lastChild.remove()}
+function setReps(){$('reps').textContent=ex==='planche'?Math.round(holdBest)+' s':reps;$('repsL').textContent=ex==='planche'?'meilleur gainage':'répétitions'}
+
+$('exs').addEventListener('click',e=>{const b=e.target.closest('[data-ex]');if(!b)return;ex=b.dataset.ex;
+  $('exs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));reset();say('C\'est parti pour les '+NAMES[ex]+'.',true)});
+function reset(){reps=0;phase='up';worst=null;bottom=null;holdStart=0;holdBest=0;setReps();show('')}
+$('reset').addEventListener('click',reset);
+
+// angle ABC en degrés
+function ang(a,b,c){const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];const d=Math.hypot(...v1)*Math.hypot(...v2);if(!d)return 180;
+  return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI}
+// angle du segment a->b par rapport à la verticale
+function tilt(a,b){return Math.abs(Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI)}
+
+function side(L){const l=[11,13,15,23,25,27].reduce((s,i)=>s+(L[i].visibility||0),0),r=[12,14,16,24,26,28].reduce((s,i)=>s+(L[i].visibility||0),0);
+  const k=l>=r?{sh:11,el:13,wr:15,hip:23,kn:25,an:27}:{sh:12,el:14,wr:16,hip:24,kn:26,an:28};const o={};for(const n in k)o[n]=L[k[n]];o.vis=Math.max(l,r)/6;return o}
+
+function fault(t){const now=performance.now();show(t,'bad');if(now-lastFault>2500){lastFault=now;say(t);log(t,'bad')}}
+function good(t){show(t,'good')}
+
+function analyse(L){
+  const s=side(L);
+  const needLegs=true;
+  if(s.vis<0.55){show('Recule un peu : je ne vois pas tout ton corps.','bad');say('Recule un peu, je ne vois pas tout ton corps.');return}
+  if(ex==='squat'){
+    const knee=ang(s.hip,s.kn,s.an),back=tilt(s.hip,s.sh);
+    if(phase==='up'&&knee<140){phase='down';worst={knee,back}}
+    if(phase==='down'){worst.knee=Math.min(worst.knee,knee);worst.back=Math.max(worst.back,180-back>90?0:back);
+      if(back>55)fault('Redresse le buste, regarde devant toi.');
+      if(knee>165){phase='up';
+        if(worst.knee>105){fault('Descends plus bas : cuisses parallèles au sol.')}
+        else{reps++;setReps();say(String(reps),true);good('Bien ! '+reps);if(reps%5===0)log(reps+' squats bien faits','good')}}}
+    else if(knee>165)show('Descends en poussant les fesses en arrière.');
+  }
+  else if(ex==='pompe'){
+    const elbow=ang(s.sh,s.el,s.wr),line=ang(s.sh,s.hip,s.an);
+    if(line<150){fault(s.hip.y>((s.sh.y+s.an.y)/2)?'Remonte les fesses : corps bien droit.':'Baisse les fesses : corps bien droit.');}
+    if(phase==='up'&&elbow<130){phase='down';worst={elbow}}
+    if(phase==='down'){worst.elbow=Math.min(worst.elbow,elbow);
+      if(elbow>155){phase='up';
+        if(worst.elbow>100)fault('Descends plus bas : la poitrine près du sol.');
+        else if(line>=150){reps++;setReps();say(String(reps),true);good('Bien ! '+reps);if(reps%5===0)log(reps+' pompes bien faites','good')}}}
+    else if(elbow>155&&line>=150)show('Plie les bras et descends la poitrine.');
+  }
+  else if(ex==='fente'){
+    const kl=ang(L[23],L[25],L[27]),kr=ang(L[24],L[26],L[28]),knee=Math.min(kl,kr),back=tilt(s.hip,s.sh);
+    if(phase==='up'&&knee<140){phase='down';worst={knee}}
+    if(phase==='down'){worst.knee=Math.min(worst.knee,knee);
+      if(back>35)fault('Garde le buste droit.');
+      if(knee>160){phase='up';
+        if(worst.knee>105)fault('Descends plus bas : genou arrière près du sol.');
+        else{reps++;setReps();say(String(reps),true);good('Bien ! '+reps);if(reps%5===0)log(reps+' fentes bien faites','good')}}}
+    else if(knee>160)show('Fais un grand pas et descends.');
+  }
+  else if(ex==='planche'){
+    const line=ang(s.sh,s.hip,s.an),flat=tilt(s.sh,s.an);
+    const inPos=flat>55;
+    const now=performance.now();
+    if(!inPos){if(holdStart){const d=(now-holdStart)/1000;if(d>3)log('Gainage tenu '+Math.round(d)+' s','good')}holdStart=0;show('Mets-toi en planche, sur les avant-bras.');return}
+    if(line<160){fault(s.hip.y>((s.sh.y+s.an.y)/2)?'Remonte le bassin, serre le ventre.':'Baisse les fesses, corps bien droit.');holdStart=0;return}
+    if(!holdStart)holdStart=now;const d=(now-holdStart)/1000;if(d>holdBest){holdBest=d;setReps()}
+    good('Tiens bon ! '+Math.round(d)+' s');const sec=Math.floor(d);if(sec>0&&sec%10===0)say(sec+' secondes, continue !');
+  }
+}
+
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+function draw(L){C.width=V.videoWidth;C.height=V.videoHeight;X.clearRect(0,0,C.width,C.height);
+  X.lineWidth=Math.max(3,C.width/160);X.strokeStyle='#ff8a5c';X.lineCap='round';
+  for(const[a,b]of BONES){if((L[a].visibility||0)<.4||(L[b].visibility||0)<.4)continue;X.beginPath();X.moveTo(L[a].x*C.width,L[a].y*C.height);X.lineTo(L[b].x*C.width,L[b].y*C.height);X.stroke()}
+  X.fillStyle='#fff';for(const i of [11,12,13,14,15,16,23,24,25,26,27,28]){if((L[i].visibility||0)<.4)continue;X.beginPath();X.arc(L[i].x*C.width,L[i].y*C.height,X.lineWidth*1.3,0,7);X.fill()}}
+
+let lastT=-1;
+function loop(){if(!running)return;
+  if(V.readyState>=2&&V.currentTime!==lastT){lastT=V.currentTime;
+    const r=landmarker.detectForVideo(V,performance.now());
+    if(r.landmarks&&r.landmarks[0]){draw(r.landmarks[0]);analyse(r.landmarks[0])}
+    else{X.clearRect(0,0,C.width,C.height);show('Je ne te vois pas : mets-toi face à l\'écran, en entier.','bad')}}
+  requestAnimationFrame(loop)}
+
+$('go').addEventListener('click',async()=>{const b=$('go'),n=$('startNote');b.disabled=true;b.textContent='Chargement…';
+  const hint=setTimeout(()=>{n.innerHTML='<b style="color:#ff8a5c;font-size:18px">👆 Regarde tout en haut à gauche de Chrome, à côté de l\'adresse : clique sur « Autoriser » (ou « Autoriser cette fois »).</b>'},2500);
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:720}},audio:false});
+    clearTimeout(hint);
+    V.srcObject=stream;await V.play();
+    n.textContent='Je prépare le coach (quelques secondes)…';
+    const {FilesetResolver,PoseLandmarker}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:d},runningMode:'VIDEO',numPoses:1});
+    try{landmarker=await PoseLandmarker.createFromOptions(files,opts('GPU'))}catch(e){landmarker=await PoseLandmarker.createFromOptions(files,opts('CPU'))}
+    $('start').hidden=true;$('count').hidden=false;setReps();running=true;say('C\'est parti ! Place-toi de profil, en entier dans l\'image.',true);loop();
+  }catch(e){clearTimeout(hint);b.disabled=false;b.textContent='Réessayer';
+    n.textContent=e&&e.name==='NotAllowedError'&&/system/i.test(e.message||'')?'Ton Mac bloque la caméra pour Chrome. Ouvre Réglages Système > Confidentialité et sécurité > Caméra, active « Google Chrome », puis ferme et rouvre Chrome.':
+      e&&e.name==='NotAllowedError'?'La caméra est refusée. Clique sur l\'icône à gauche de la barre d\'adresse, mets Caméra sur « Autoriser », puis réessaie.':
+      e&&e.name==='NotReadableError'?'La caméra est déjà utilisée par une autre appli (FaceTime, Photo Booth, Zoom…). Ferme-la, puis réessaie.':
+      e&&e.name==='NotFoundError'?'Je ne trouve pas de caméra sur cet ordinateur.':'Ça n\'a pas marché. Vérifie que tu es connecté à internet, puis réessaie.'}
+});
+if('speechSynthesis' in window)speechSynthesis.getVoices();
+</script>
+</body>
+</html>

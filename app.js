@@ -94,7 +94,7 @@ function draw(L){C.width=V.videoWidth;C.height=V.videoHeight;X.clearRect(0,0,C.w
 let lastT=-1;
 function loop(){if(!running)return;
   if(V.readyState>=2&&V.currentTime!==lastT){lastT=V.currentTime;
-    const r=landmarker.detectForVideo(V,performance.now());
+    let r;try{r=landmarker.detectForVideo(V,performance.now())}catch(e){requestAnimationFrame(loop);return}
     if(r.landmarks&&r.landmarks[0]){draw(r.landmarks[0]);analyse(r.landmarks[0])}
     else{X.clearRect(0,0,C.width,C.height);show('Je ne te vois pas : mets-toi face à l\'écran, en entier.','bad')}}
   requestAnimationFrame(loop)}
@@ -104,12 +104,13 @@ $('go').addEventListener('click',async()=>{const b=$('go'),n=$('startNote');b.di
   try{
     const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:720}},audio:false});
     clearTimeout(hint);
-    V.srcObject=stream;await V.play();
+    if(V.srcObject)V.srcObject.getTracks().forEach(t=>t.stop());V.srcObject=stream;await V.play();
     n.textContent='Je prépare le coach (quelques secondes)…';
     if(!landmarker){const {FilesetResolver,PoseLandmarker}=await import('./vision_bundle.mjs');
     const files=await FilesetResolver.forVisionTasks('./wasm');
     const opts=d=>({baseOptions:{modelAssetPath:'./pose.task',delegate:d},runningMode:'VIDEO',numPoses:1});
     if(!landmarker)try{landmarker=await PoseLandmarker.createFromOptions(files,opts('GPU'))}catch(e){landmarker=await PoseLandmarker.createFromOptions(files,opts('CPU'))}}
+    if(V.srcObject!==stream){stream.getTracks().forEach(t=>t.stop());return}
     $('start').hidden=true;$('count').hidden=false;setReps();running=true;say('C\'est parti ! Place-toi de profil, en entier dans l\'image.',true);loop();
   }catch(e){clearTimeout(hint);b.disabled=false;b.textContent='Réessayer';
     n.textContent=e&&e.name==='NotAllowedError'&&/system/i.test(e.message||'')?'Ton Mac bloque la caméra pour Chrome. Ouvre Réglages Système > Confidentialité et sécurité > Caméra, active « Google Chrome », puis ferme et rouvre Chrome.':
@@ -123,5 +124,5 @@ if('speechSynthesis' in window)speechSynthesis.getVoices();
 function stopCam(){running=false;const s=V.srcObject;if(s){s.getTracks().forEach(t=>t.stop());V.srcObject=null}
   if('speechSynthesis' in window)speechSynthesis.cancel();X.clearRect(0,0,C.width,C.height);
   $('start').hidden=false;$('count').hidden=true;show('');const b=$('go');b.disabled=false;b.textContent='Rallumer la caméra';$('startNote').textContent='Caméra éteinte.'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&V.srcObject)stopCam()});
+document.addEventListener('visibilitychange',()=>{if((document.hidden||document.visibilityState==='hidden')&&V.srcObject)stopCam()});
 addEventListener('pagehide',stopCam);

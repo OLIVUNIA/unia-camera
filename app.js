@@ -1,5 +1,11 @@
 
 const $=id=>document.getElementById(id);
+// Accès réservé : la page ne marche que si elle est ouverte depuis Unia (clé dans le lien)
+const KEYHASH='05e8fdf8867ceecba4ec15ebf40ae3752eb7402dbe4f18ed65f693c09b7cd109';
+$('go').disabled=true;
+(async()=>{let ok=false;try{const k=new URLSearchParams(location.hash.slice(1)).get('k')||'';const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k));ok=[...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('')===KEYHASH}catch(e){}
+  if(ok){$('go').disabled=false;return}
+  const s=$('start');s.querySelector('h1').textContent='Accès réservé';s.querySelector('p').textContent='Unia Caméra s\x27ouvre seulement depuis l\x27appli Unia : va dans Exercices, puis appuie sur « 🎥 Me filmer ».';$('go').hidden=true;$('startNote').textContent='';document.querySelector('.side').hidden=true})();
 const V=$('v'),C=$('c'),X=C.getContext('2d');
 let ex='squat',reps=0,phase='up',landmarker=null,running=false,lastSay=0,lastMsg='',worst=null,bottom=null,holdStart=0,holdBest=0,lastFault=0;
 const NAMES={squat:'squats',pompe:'pompes',fente:'fentes',planche:'gainage'};
@@ -100,10 +106,10 @@ $('go').addEventListener('click',async()=>{const b=$('go'),n=$('startNote');b.di
     clearTimeout(hint);
     V.srcObject=stream;await V.play();
     n.textContent='Je prépare le coach (quelques secondes)…';
-    const {FilesetResolver,PoseLandmarker}=await import('./vision_bundle.mjs');
+    if(!landmarker){const {FilesetResolver,PoseLandmarker}=await import('./vision_bundle.mjs');
     const files=await FilesetResolver.forVisionTasks('./wasm');
     const opts=d=>({baseOptions:{modelAssetPath:'./pose.task',delegate:d},runningMode:'VIDEO',numPoses:1});
-    try{landmarker=await PoseLandmarker.createFromOptions(files,opts('GPU'))}catch(e){landmarker=await PoseLandmarker.createFromOptions(files,opts('CPU'))}
+    if(!landmarker)try{landmarker=await PoseLandmarker.createFromOptions(files,opts('GPU'))}catch(e){landmarker=await PoseLandmarker.createFromOptions(files,opts('CPU'))}}
     $('start').hidden=true;$('count').hidden=false;setReps();running=true;say('C\'est parti ! Place-toi de profil, en entier dans l\'image.',true);loop();
   }catch(e){clearTimeout(hint);b.disabled=false;b.textContent='Réessayer';
     n.textContent=e&&e.name==='NotAllowedError'&&/system/i.test(e.message||'')?'Ton Mac bloque la caméra pour Chrome. Ouvre Réglages Système > Confidentialité et sécurité > Caméra, active « Google Chrome », puis ferme et rouvre Chrome.':
